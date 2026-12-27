@@ -1,0 +1,226 @@
+---
+title: "Data Has Never Tasted so Sweet"
+author: "Maryam Choudhury"
+date: ' `r Sys.Date()`'
+output:
+  pdf_document: default
+  html_notebook: default
+subtitle: "A Data-Driven Candy Value Assessment <br> STAT228"
+header-includes:
+- \usepackage{fvextra}
+- \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+---
+
+```{r include = FALSE}
+library(tidyverse)
+library(ggthemes)
+library(knitr)
+```
+
+```{r include = FALSE}
+candy_data <- read.csv("data/candy-data.csv")
+head(candy_data)
+if (interactive()) View(candy_data)
+```
+
+## **Introduction**
+
+Cumulatively, we consume a lot of candy each year. 8 pounds, 20 pounds—numbers are thrown around like hotcakes for the number of pounds of candy Americans alone eat a year. Whatever the actual number is, it's undoubtedly large, and it is only natural that compelling datasets exist. \n
+
+This report will use a dataset containing the results of a tournament-style poll hosted by FiveThirtyEight. The results included 8,371 unique IP addresses, so while it is not the result of a controlled scientific study, it has a wide enough breadth to assume it is a good enough sample of candy preferences for our casual purposes. In addition to tournament standing, each observance of unique candy includes ingredient presence, pleurisy, and price information. Please visit the GitHub repo linked in the source section below to learn more about individual variables and look at the original data set. \n
+
+This report is a trial of using R to create compelling graphics that will allow us to uncover insightful analysis. Specifically, it is setting out to better understand what factors, such as price and sugar content, influence a candy's popularity. Besides being fun, these insights can help someone decide on what candies to buy to appease a crowd. If we break these insights on candy popularity down even further, we can even help people decide in line with an ideal budget.
+
+## **Source**
+
+Data: candy-power-ranking by FiveThirtyEight. Link to Repo As of March 14th, 2024: \n <https://github.com/fivethirtyeight/data/tree/master/candy-power-ranking> \n
+
+## **Plot 1: Relationship Between Sugar Content and Popularity of Polled Candies, with Additional Considerations for Chocolate Content**
+
+### Plot Type: Scatterplot
+
+```{r include = FALSE}
+# Data Pre-processing
+# Convert wide format to long format
+candy_long <- candy_data |>
+  mutate(chocolate_marker = chocolate) |>
+  pivot_longer(cols = c(chocolate, fruity, caramel, peanutyalmondy, nougat, crispedricewafer), 
+               names_to = "ingredient_category", 
+               values_to = "contains") |>
+  filter(contains == 1)  # Keep only rows where the ingredient is present
+
+candy_long <- candy_long |>
+  mutate(chocolate = chocolate_marker) |>  # Restore the correct chocolate values
+  select(-chocolate_marker) 
+
+# Calculate correlation coefficients
+cor_no_choc <- candy_data |> 
+  filter(chocolate == 0) |> 
+  summarize(cor = cor(sugarpercent, winpercent)) |> 
+  pull(cor)
+
+cor_choc <- candy_data |> 
+  filter(chocolate == 1) |> 
+  summarize(cor = cor(sugarpercent, winpercent)) |> 
+  pull(cor)
+
+cor_choc_round <- round(cor_choc, 3)
+cor_no_choc_round <- round(cor_no_choc, 3)
+
+cor_list_str <- str_glue("Correlation Coefficients between Sugar Percentile and Popularity, for Candies w/ and w/out Chocolate \n Contains Chocolate: {cor_choc_round} \n Does Not Contain Chocolate: {cor_no_choc_round}")
+```
+
+```{r, fig.width = 10, fig.height = 5}
+# Create scatter-plot of popularity vs sugar content over all candy types (everything will either contain or not contain chocolate)
+
+ggplot(candy_data, aes(x = sugarpercent, y = winpercent, color = as.factor(chocolate)))+
+  geom_point(size = 3, alpha = 0.7) +  # Scatter points with transparency so that we can visualize overlap +
+  geom_smooth (method = "lm", aes(color = as.factor(chocolate), group = as.factor(chocolate)), se = FALSE, show.legend = FALSE) +
+  labs(title = "Rship btwn Sugar & Popularity Across Polled Candies", 
+       x = "Sugar Percentile", 
+       y = "Win Percent (Popularity)",
+       color = "Contains Chocolate") +
+  scale_color_manual(values = c("0" = "#0072B2", "1" = "#5C3317"), labels = c("False", "True")) +
+  theme_minimal() + # Label Chocolate YES/NO 
+  theme(legend.position = "bottom")
+```
+
+# Sugar content more imactful in choc vs non choc
+```{r echo = FALSE}
+writeLines(cor_list_str)
+```
+
+### **Explanation Of Plot Visuals**
+
+-   Geometric objects explained
+-   How variables are visually represented (justify these choice)
+-   How the axis scales, transformations, and levels enhance interpretability
+
+## **Plot 2: Relationship Between Sugar Content and Popularity of Polled Candies, by Ingredient Type, with Additional Considerations for Chocolate Content**
+
+### Plot Type: Scatterplot
+
+```{r, fig.width = 10, fig.height = 5}
+# Create scatter-plot of popularity vs sugar content, color-coded by chocolate presence
+# Shape differentiates other candy characteristics
+
+ggplot(candy_long, aes(x = sugarpercent, y = winpercent, color = as.factor(chocolate)))+
+  geom_point(size = 3, alpha = 0.7) +  # Scatter points with transparency so that we can visualize overlap +
+  geom_smooth (method = "lm", aes(color = as.factor(chocolate), group = as.factor(chocolate)), se = FALSE, show.legend = FALSE) +
+  labs(title = "Relationship between Sugar Content & Popularity by Ingredient Type", 
+       x = "Sugar Percentile", 
+       y = "Win Percent (Popularity)",
+       color = "Contains Chocolate") +
+  facet_wrap(~ ingredient_category) +
+  scale_color_manual(values = c("0" = "#0072B2", "1" = "#5C3317"), labels = c("False", "True")) +  # Label Chocolate YES/NO
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+```
+```{r echo = FALSE}
+writeLines(cor_list_str)
+```
+
+### **Explanation Of Plot Visuals**
+
+-   Geometric objects explained
+-   How variables are visually represented (justify these choice)
+-   How the axis scales, transformations, and levels enhance interpretability
+
+```{r comment = ""}
+# QUESTION FOR PROF R
+# Is cost predictive of popularity 
+# Create bar chart for cost percentile vs popularity across all candies
+ggplot(candy_data, aes(x = reorder(competitorname, pricepercent), y = winpercent, fill = as.factor(chocolate))) +
+  geom_bar(stat = "identity") + # geom_bar automatically tallies and plots occurrences. Since we already have frequencies, we do not want to do that. 
+  labs(title = "Candy Cost vs Popularity", 
+       x = "Candy Name (Listed in Ascending Cost Percentile Order)", 
+       y = "Win Percent (Popularity)",
+       fill = "Contains Chocolate") +
+  geom_text(aes(label = round(pricepercent, 2)), 
+            hjust = -0.1, size = 3, color = "black") +
+  scale_x_discrete(expand = expansion(mult = c(0.1, 0.2))) +  # Add space between labels to reduce clutter
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle =45, hjust = 1),
+    axis.text.y = element_text(size = 8),  # Smaller text to reduce clutter
+    axis.title.y = element_text(size = 10, face = "bold"),  
+    plot.title = element_text(size = 14, face = "bold"),
+    legend.position = "right"
+  ) 
+```
+
+```{r, fig.width = 5, fig.height = 10}
+ggplot(candy_data, aes(x = reorder(competitorname, pricepercent), y = winpercent, fill = as.factor(chocolate))) +
+  geom_bar(stat = "identity", color = "black") + # geom_bar automatically tallies and plots occurrences. Since we already have frequencies, we do not want to do that. 
+  coord_flip() +
+  labs(title = "Candy Cost vs Popularity", 
+       x = "Candy Name (Listed in Ascending Cost Percentile Order)", 
+       y = "Win Percent (Popularity)",
+       fill = "Contains Chocolate") +
+  #geom_text(aes(label = round(pricepercent, 3)), 
+            #hjust = -0.1, size = 1, color = "black") +
+  #scale_x_discrete(expand = expansion(mult = c(0.1, 0.2))) +  # Adds space between labels to reduce clutter
+  theme_minimal() +
+  theme(
+    # axis.text.x = element_text(angle =45, size = 2, hjust = 1),
+    # axis.text.y = element_text(size = 2),  # Smaller text to reduce clutter
+    # axis.title.y = element_text(size = 8, face = "bold"),  
+    # plot.title = element_text(size = 10, face = "bold"),
+    legend.position = "bottom"
+  ) 
+
+#Solutions I have Attempted Include:
+#   - coord_flip
+#   - adjusting geom_text values
+#   - labels at 45 degree angle w/ guide_axis
+#   - increasing vertical spacing using scale_y_discrete(expand = expansion(mult = c(0.1, 0.2)))
+#   - reducing text size
+```
+
+```{r}
+
+candy_data_scaled <- candy_data |>
+  mutate(
+    bang_for_your_buck = ifelse(pluribus == 1, pricepercent, 0)
+  )
+
+# Scale variables to 0-100
+candy_data_scaled <- candy_data_scaled |>
+  mutate(
+    sugarpercent = sugarpercent * 100,  
+    bang_for_your_buck = bang_for_your_buck * 100,  
+    pricepercent = pricepercent * 100  
+  )
+
+# Value Assessment Across Budget Levels
+candy_data_scaled <- candy_data_scaled |>
+  mutate(budget_category = case_when(
+    pricepercent < 33 ~ "Low Budget",
+    pricepercent < 66 ~ "Mid Budget",
+    TRUE ~ "High Budget"
+  ))
+
+# Reshape data for ggplot
+candy_long_violin <- candy_data_scaled |>
+  pivot_longer(cols = c(winpercent, pricepercent, sugarpercent, bang_for_your_buck), 
+               names_to = "Value Metric", values_to = "Metric Score")  
+
+# Convert Value Metric to factor for ordering
+candy_long_violin$`Value Metric` <- factor(candy_long_violin$`Value Metric`, 
+                                           levels = c("sugarpercent", "bang_for_your_buck", "pricepercent", "winpercent"),
+                                           labels = c("Sugar Percentile in Tier", "Bang for Your Buck in Tier ", "Prices in Tier", "Popularity in Tier"))
+
+ggplot(candy_long_violin, aes(x = budget_category, y = `Metric Score`, fill = budget_category)) +
+  geom_violin(trim = FALSE, alpha = 0.7, na.rm = TRUE) +  
+  facet_wrap(~`Value Metric`, scales = "free_y") +  # Adjust y-scale per column
+  # facet_grid(rows = vars(budget_category), cols = vars(`Value Metric`), scales = "free_y") +  # Adjust y-scale per column
+  labs(title = "Value Assessment by Budget Category", y = "Metric Score", fill = "Budget Tier") +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_blank(),  
+    strip.text = element_text(size = 6, face = "bold"),
+    strip.background = element_rect(fill = "lightgray", color = "black")
+    )
+
+```
